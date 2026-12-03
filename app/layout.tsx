@@ -1,27 +1,28 @@
 import type {Metadata} from 'next'
 import {Inter} from 'next/font/google'
 import './globals.css'
+import {
+  SITE_URL,
+  SITE_NAME,
+  DEFAULT_TITLE,
+  DEFAULT_DESCRIPTION,
+  DEFAULT_OG_IMAGES,
+} from '@/lib/seo'
 
 const inter = Inter({
   subsets: ['latin'],
   variable: '--font-sans',
 })
 
-// Production base URL — set NEXT_PUBLIC_SITE_URL to your deployed domain.
-const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL ?? 'https://data-imigrasi-sulbar.my.id'
-
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
 
   // ---- Basic tags ----
   title: {
-    default:
-      'SI Data Imigrasi Sulbar — Sistem Informasi Data Keimigrasian Terintegrasi',
-    template: '%s | SI Data Imigrasi Sulbar',
+    default: DEFAULT_TITLE,
+    template: `%s | ${SITE_NAME}`,
   },
-  description:
-    'Portal informasi dan data keimigrasian terintegrasi di wilayah Sulawesi Barat.',
+  description: DEFAULT_DESCRIPTION,
   keywords: [
     'imigrasi',
     'keimigrasian',
@@ -33,7 +34,7 @@ export const metadata: Metadata = {
     'kantor imigrasi mamuju',
     'kantor imigrasi polman',
   ],
-  applicationName: 'SI Data Imigrasi Sulbar',
+  applicationName: SITE_NAME,
   authors: [{ name: 'Kantor Wilayah Direktorat Jenderal Imigrasi Sulawesi Barat' }],
   creator: 'Kantor Wilayah Direktorat Jenderal Imigrasi Sulawesi Barat',
   publisher: 'Kantor Wilayah Direktorat Jenderal Imigrasi Sulawesi Barat',
@@ -46,7 +47,7 @@ export const metadata: Metadata = {
   robots: {
     index: true,
     follow: true,
-    googleBot: { index: true, follow: true, 'max-image-preview': 'large' },
+    googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1 },
   },
 
   // ---- Icons (favicon, apple-touch, etc.) ----
@@ -74,45 +75,20 @@ export const metadata: Metadata = {
   openGraph: {
     type: 'website',
     locale: 'id_ID',
-    url: SITE_URL,
-    siteName: 'SI Data Imigrasi Sulbar',
-    title:
-      'SI Data Imigrasi Sulbar — Sistem Informasi Data Keimigrasian Terintegrasi',
-    description:
-      'Portal informasi dan data keimigrasian terintegrasi di wilayah Sulawesi Barat.',
-    images: [
-      {
-        url: '/icon.png',
-        width: 512,
-        height: 512,
-        alt: 'SI Data Imigrasi Sulbar',
-      },
-      {
-        url: '/og-image.png',
-        width: 1200,
-        height: 630,
-        alt: 'SI Data Imigrasi Sulbar',
-      },
-    ],
+    url: '/',
+    siteName: SITE_NAME,
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+    images: DEFAULT_OG_IMAGES,
   },
 
   // ---- Twitter (X) card ----
   twitter: {
     card: 'summary_large_image',
     creator: '@imigrasisulbar',
-    title:
-      'SI Data Imigrasi Sulbar — Sistem Informasi Data Keimigrasian Terintegrasi',
-    description:
-      'Portal informasi dan data keimigrasian terintegrasi di wilayah Sulawesi Barat.',
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
     images: ['/icon.png', '/og-image.png'],
-  },
-
-  // ---- Microsoft / Bing verification (optional — fill in when you have one) ----
-  // msApplication: { startUrl: SITE_URL },
-
-  // ---- Alternate languages (optional) ----
-  alternates: {
-    canonical: SITE_URL,
   },
 }
 

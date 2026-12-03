@@ -17,11 +17,14 @@ import { units } from '@/lib/data/units'
 import { getRegionalStats, getMamujuData, getPolmanData } from '@/lib/supabase/data-service'
 import { formatNumber } from '@/lib/utils/format'
 import { Metadata } from 'next'
+import { createPageMetadata } from '@/lib/seo'
 
-export const metadata: Metadata = {
+export const metadata: Metadata = createPageMetadata({
   title: 'Pusat Data Keimigrasian',
-  description: 'Rekapitulasi terpusat statistik layanan dokumen perjalanan, izin tinggal orang asing, serta indikator operasional dari seluruh unit kerja di wilayah Sulawesi Barat.',
-}
+  description:
+    'Rekapitulasi terpusat statistik layanan dokumen perjalanan, izin tinggal orang asing, serta indikator operasional dari seluruh unit kerja di wilayah Sulawesi Barat.',
+  path: '/data',
+})
 
 export default async function DataPage() {
   const stats = await getRegionalStats(2026)

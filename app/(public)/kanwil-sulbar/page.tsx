@@ -2,14 +2,19 @@ import Link from 'next/link'
 import Image from 'next/image'
 import {ArrowLeft, ArrowRight, Building2, Calendar, FileText, Network, Activity} from 'lucide-react'
 import { getKanwilData, getKegiatanList } from '@/lib/supabase/data-service'
-import ActivityCard from '@/components/activities/ActivityCard'
+import KanwilKegiatanTabs from '@/components/kanwil/KanwilKegiatanTabs'
 import {formatCurrency} from '@/lib/utils/format'
 import { Metadata } from 'next'
+import { createPageMetadata } from '@/lib/seo'
 
-export const metadata: Metadata = {
-  title: 'Kantor Wilayah',
-  description: 'Pusat koordinasi, administrasi, dan informasi data keimigrasian di lingkungan Kantor Wilayah Direktorat Jenderal Imigrasi Sulawesi Barat.',
-}
+export const dynamic = 'force-dynamic'
+
+export const metadata: Metadata = createPageMetadata({
+  title: 'Kantor Wilayah Imigrasi Sulawesi Barat',
+  description:
+    'Pusat koordinasi, administrasi, struktur bidang, dan informasi data keimigrasian di lingkungan Kantor Wilayah Direktorat Jenderal Imigrasi Sulawesi Barat.',
+  path: '/kanwil-sulbar',
+})
 
 export default async function KanwilSulbarPage() {
   const kanwilData = await getKanwilData()
@@ -18,7 +23,14 @@ export default async function KanwilSulbarPage() {
   const kanwilSerapanBidang = kanwilData.serapanByBidang
 
   const totalKegiatan = kanwilKegiatan.length
-  const totalBidang = kanwilBidang.length
+
+  // Hitung jumlah kegiatan per bidang dari daftar kegiatan Kanwil
+  const kegiatanCountByBidang = kanwilKegiatan.reduce<Record<string, number>>((acc, item) => {
+    if (item.bidang_id) {
+      acc[item.bidang_id] = (acc[item.bidang_id] || 0) + 1
+    }
+    return acc
+  }, {})
 
   // Total serapan = akumulasi dari SEMUA bidang (bukan hanya satu)
   const totalAnggaranTerserap = Object.values(kanwilSerapanBidang).reduce(
@@ -87,10 +99,24 @@ export default async function KanwilSulbarPage() {
           <div className="bg-surface p-7 rounded-2xl shadow-sm hover:shadow-md transition-shadow">
             <div className="flex items-center gap-2 text-text/50 mb-3">
               <Calendar className="w-4 h-4 text-accent" />
-              <span className="text-sm font-bold uppercase tracking-widest">Total Kegiatan</span>
+              <span className="text-sm font-bold uppercase tracking-widest">Total Semua Kegiatan Kanwil</span>
             </div>
-            <div className="text-4xl font-black text-primary-dark tracking-tight">
+            <div className="text-4xl font-black text-primary-dark tracking-tight mb-4">
               {String(totalKegiatan).padStart(2, '0')}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {kanwilBidang.map((bidang) => (
+                <Link
+                  key={bidang.id}
+                  href={`/kanwil-sulbar/${bidang.slug}`}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-background hover:bg-accent/10 text-xs font-semibold text-text/75 hover:text-primary-dark transition-colors"
+                >
+                  <span>{bidang.name}:</span>
+                  <span className="font-black text-accent">
+                    {kegiatanCountByBidang[bidang.id] || 0}
+                  </span>
+                </Link>
+              ))}
             </div>
           </div>
 
@@ -124,35 +150,43 @@ export default async function KanwilSulbarPage() {
         </div>
 
         <div className="grid grid-cols-1 gap-4">
-          {kanwilBidang.map((bidang, index) => (
-            <Link
-              key={bidang.id}
-              href={`/kanwil-sulbar/${bidang.slug}`}
-              className="group flex flex-col md:flex-row md:items-center justify-between p-6 sm:p-7 bg-surface rounded-2xl shadow-sm hover:shadow-xl hover:shadow-primary-dark/15 transition-all duration-300 cursor-pointer focus-visible:ring-4 focus-visible:ring-accent/60 focus-visible:ring-offset-2 outline-none hover:bg-primary-dark hover:-translate-y-0.5"
-            >
-              <div className="flex items-start md:items-center gap-6">
-                <span className="font-black text-accent text-lg md:text-xl transition-transform duration-300 group-hover:scale-110">
-                  {String(index + 1).padStart(2, '0')}
-                </span>
-                <div>
-                  <h3 className="text-lg font-bold text-heading group-hover:text-accent transition-colors">
-                    {bidang.name}
-                  </h3>
-                  <p className="text-base text-text/70 group-hover:text-white/90 mt-1 max-w-2xl transition-colors">
-                    {bidang.description}
-                  </p>
+          {kanwilBidang.map((bidang, index) => {
+            const countBidang = kegiatanCountByBidang[bidang.id] || 0
+            return (
+              <Link
+                key={bidang.id}
+                href={`/kanwil-sulbar/${bidang.slug}`}
+                className="group flex flex-col md:flex-row md:items-center justify-between p-6 sm:p-7 bg-surface rounded-2xl shadow-sm hover:shadow-xl hover:shadow-primary-dark/15 transition-all duration-300 cursor-pointer focus-visible:ring-4 focus-visible:ring-accent/60 focus-visible:ring-offset-2 outline-none hover:bg-primary-dark hover:-translate-y-0.5"
+              >
+                <div className="flex items-start md:items-center gap-6">
+                  <span className="font-black text-accent text-lg md:text-xl transition-transform duration-300 group-hover:scale-110">
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <h3 className="text-lg font-bold text-heading group-hover:text-accent transition-colors">
+                        {bidang.name}
+                      </h3>
+                      <span className="px-2.5 py-0.5 rounded-full bg-accent/10 text-accent group-hover:bg-white/15 group-hover:text-white text-xs font-bold transition-colors">
+                        {countBidang} Kegiatan
+                      </span>
+                    </div>
+                    <p className="text-base text-text/70 group-hover:text-white/90 mt-1 max-w-2xl transition-colors">
+                      {bidang.description}
+                    </p>
+                  </div>
                 </div>
-              </div>
 
-              <div className="mt-4 md:mt-0 flex items-center text-sm font-bold uppercase tracking-wider text-accent md:opacity-0 md:-translate-x-3 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-300 group-hover:text-white">
-                Lihat Detail <ArrowRight className="w-4 h-4 ml-1.5 transition-transform group-hover:translate-x-1" />
-              </div>
-            </Link>
-          ))}
+                <div className="mt-4 md:mt-0 flex items-center text-sm font-bold uppercase tracking-wider text-accent md:opacity-0 md:-translate-x-3 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-300 group-hover:text-white shrink-0">
+                  Lihat Detail <ArrowRight className="w-4 h-4 ml-1.5 transition-transform group-hover:translate-x-1" />
+                </div>
+              </Link>
+            )
+          })}
         </div>
       </section>
 
-      {/* Timeline / Grid Kegiatan */}
+      {/* Timeline / Grid Kegiatan per Bidang */}
       <section className="max-w-7xl mx-auto px-6">
         <div className="mb-8 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
@@ -161,10 +195,10 @@ export default async function KanwilSulbarPage() {
               Aktivitas Terbaru
             </div>
             <h2 className="text-2xl sm:text-3xl font-black text-heading tracking-tight">
-              Kegiatan Terbaru
+              Kegiatan Kanwil per Bidang
             </h2>
             <p className="text-text/70 mt-2 text-base sm:text-lg">
-              Arsip kegiatan operasional tingkat Kanwil.
+              Telusuri seluruh arsip kegiatan tingkat Kanwil secara menyeluruh atau berdasarkan masing-masing bidang.
             </p>
           </div>
           <Link
@@ -176,11 +210,7 @@ export default async function KanwilSulbarPage() {
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8">
-          {kanwilKegiatan.map((kegiatan) => (
-            <ActivityCard key={kegiatan.id} {...kegiatan} />
-          ))}
-        </div>
+        <KanwilKegiatanTabs bidangList={kanwilBidang} kegiatan={kanwilKegiatan} />
 
         <div className="mt-8 sm:hidden">
           <Link

@@ -15,11 +15,14 @@ import { getPolmanData, getKegiatanList, type PolmanData } from '@/lib/supabase/
 import { formatNumber, formatCurrency } from '@/lib/utils/format'
 import ActivityCard from '@/components/activities/ActivityCard'
 import { Metadata } from 'next'
+import { createPageMetadata } from '@/lib/seo'
 
-export const metadata: Metadata = {
-  title: 'Imigrasi Polman',
-  description: 'Pusat pelayanan keimigrasian terpadu meliputi penerbitan dokumen perjalanan, pengelolaan izin tinggal orang asing, serta pengawasan keimigrasian di wilayah Polewali Mandar.',
-}
+export const metadata: Metadata = createPageMetadata({
+  title: 'Kantor Imigrasi Kelas II Non TPI Polewali Mandar',
+  description:
+    'Pusat pelayanan keimigrasian terpadu meliputi penerbitan dokumen perjalanan, pengelolaan izin tinggal orang asing, serta pengawasan keimigrasian di wilayah Polewali Mandar.',
+  path: '/imigrasi-polman',
+})
 
 export default async function ImigrasiPolmanPage() {
   const data: PolmanData = await getPolmanData(2026)

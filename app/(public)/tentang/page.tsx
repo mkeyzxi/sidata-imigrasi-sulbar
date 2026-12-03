@@ -2,11 +2,14 @@ import Link from 'next/link'
 import { units } from '@/lib/data/units'
 import { ArrowLeft, Target, Layers, Users, ShieldCheck, Info, ArrowRight } from 'lucide-react'
 import { Metadata } from 'next'
+import { createPageMetadata } from '@/lib/seo'
 
-export const metadata: Metadata = {
+export const metadata: Metadata = createPageMetadata({
   title: 'Tentang Sistem',
-  description: 'Platform satu pintu untuk menelusuri data layanan, serapan anggaran, dan kegiatan operasional dari seluruh unit kerja keimigrasian di wilayah Sulawesi Barat.',
-}
+  description:
+    'Platform satu pintu untuk menelusuri data layanan, serapan anggaran, dan kegiatan operasional dari seluruh unit kerja keimigrasian di wilayah Sulawesi Barat.',
+  path: '/tentang',
+})
 
 export default function TentangPage() {
   return (
@@ -85,7 +88,7 @@ export default function TentangPage() {
                 {units.map((unit, index) => (
                   <Link
                     key={unit.id}
-                    href={unit.slug}
+                    href={`/${unit.slug}`}
                     className="group flex items-center justify-between p-5 bg-surface rounded-2xl shadow-sm hover:shadow-md transition-all duration-300"
                   >
                     <div className="flex items-center gap-4">

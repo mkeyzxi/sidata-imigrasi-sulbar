@@ -31,6 +31,7 @@ import {
   ConfirmDialog,
 } from '@/components/admin/feedback'
 import { parseRawImageList } from '@/lib/supabase/image-url'
+import { kanwilBidang as fallbackKanwilBidang } from '@/lib/data/kanwil'
 
 const MAX_GALLERY_IMAGES = 3
 
@@ -73,10 +74,21 @@ type Unit = {
   updated_at: string | null
 }
 
+type BidangOption = {
+  id: string
+  name: string
+  slug: string
+}
+
 function AdminKegiatanContent() {
   const router = useRouter()
   const [kegiatan, setKegiatan] = useState<Kegiatan[]>([])
   const [units, setUnits] = useState<Unit[]>([])
+  const [bidangList, setBidangList] = useState<BidangOption[]>(
+    fallbackKanwilBidang.map((b) => ({ id: b.id, name: b.name, slug: b.slug })),
+  )
+  const [filterUnit, setFilterUnit] = useState<string>('all')
+  const [filterBidang, setFilterBidang] = useState<string>('all')
   const [user, setUser] = useState<Profile | null>(null)
   const [loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
@@ -100,6 +112,7 @@ function AdminKegiatanContent() {
     /** Path storage untuk gambar yang sudah terupload (hasil /api/admin/kegiatan/upload) */
     gallery: [] as string[],
     unit_id: '',
+    bidang_id: '',
     published: true,
   })
   const [uploading, setUploading] = useState(false)
@@ -137,10 +150,18 @@ function AdminKegiatanContent() {
 
       setUser(resolved)
 
-      const { data: unitsData } = await supabase
-        .from('units')
-        .select('*')
+      const [{ data: unitsData }, { data: bidangData }] = await Promise.all([
+        supabase.from('units').select('*'),
+        supabase
+          .from('bidang')
+          .select('id, name, slug')
+          .eq('unit_id', 'kanwil-sulbar')
+          .order('id', { ascending: true }),
+      ])
       setUnits(unitsData || [])
+      if (bidangData && bidangData.length > 0) {
+        setBidangList(bidangData as BidangOption[])
+      }
 
       const localAccess = effectiveAccess(resolved)
 
@@ -219,10 +240,12 @@ function AdminKegiatanContent() {
         image_url: uniquePaths[0] || '',
         gallery: uniquePaths,
         unit_id: k.unit_id,
+        bidang_id: k.unit_id === 'kanwil-sulbar' ? k.bidang_id || '' : '',
         published: k.published,
       })
     } else {
       setEditing(null)
+      const defaultUnit = access.unit_slug || unitOptions[0]?.id || ''
       setFormData({
         title: '',
         description: '',
@@ -231,7 +254,8 @@ function AdminKegiatanContent() {
         type: 'Koordinasi',
         image_url: '',
         gallery: [],
-        unit_id: access.unit_slug || unitOptions[0]?.id || '',
+        unit_id: defaultUnit,
+        bidang_id: defaultUnit === 'kanwil-sulbar' ? bidangList[0]?.id || '' : '',
         published: true,
       })
     }
@@ -388,6 +412,7 @@ function AdminKegiatanContent() {
     const cappedGallery = formData.gallery.slice(0, MAX_GALLERY_IMAGES)
     const payload = {
       ...formData,
+      bidang_id: formData.unit_id === 'kanwil-sulbar' ? formData.bidang_id || null : null,
       gallery: cappedGallery,
       // Jika unit adalah kanwil, paksa type menjadi 'Koordinasi' (standar kanwil)
       type: formData.unit_id === 'kanwil-sulbar' ? 'Koordinasi' : formData.type,
@@ -498,6 +523,29 @@ function AdminKegiatanContent() {
     return unit?.short_name || unitId
   }
 
+  const getBidangName = (bidangId: string | null) => {
+    if (!bidangId) return null
+    return bidangList.find((b) => b.id === bidangId)?.name || bidangId
+  }
+
+  const showBidangFilter =
+    filterUnit === 'kanwil-sulbar' ||
+    (filterUnit === 'all' &&
+      (access.role === 'superadmin' || access.unit_slug === 'kanwil-sulbar'))
+
+  const filteredKegiatan = useMemo(() => {
+    return kegiatan.filter((k) => {
+      if (filterUnit !== 'all' && k.unit_id !== filterUnit) return false
+      if (showBidangFilter && filterBidang !== 'all') {
+        if (filterBidang === 'unassigned') {
+          return k.unit_id === 'kanwil-sulbar' && !k.bidang_id
+        }
+        return k.unit_id === 'kanwil-sulbar' && k.bidang_id === filterBidang
+      }
+      return true
+    })
+  }, [kegiatan, filterUnit, filterBidang, showBidangFilter])
+
   if (loading) {
     return (
       <main className="min-h-[calc(100dvh-5rem)] bg-background flex items-center justify-center">
@@ -552,10 +600,73 @@ function AdminKegiatanContent() {
           )}
         </div>
 
+        {/* Filter Unit & Bidang */}
+        <div className="bg-surface rounded-xl shadow-sm p-4 mb-5 space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-text/50 mr-1">
+              Unit:
+            </span>
+            {[
+              { id: 'all', label: 'Semua Unit' },
+              ...unitOptions,
+            ].map((u) => (
+              <button
+                key={u.id}
+                type="button"
+                onClick={() => {
+                  setFilterUnit(u.id)
+                  if (u.id !== 'kanwil-sulbar' && u.id !== 'all') {
+                    setFilterBidang('all')
+                  }
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  filterUnit === u.id
+                    ? 'bg-primary-dark text-white'
+                    : 'bg-background text-text/70 hover:text-heading'
+                }`}
+              >
+                {u.label}
+              </button>
+            ))}
+          </div>
+
+          {showBidangFilter && (
+            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border/50">
+              <span className="text-xs font-bold uppercase tracking-wider text-text/50 mr-1">
+                Bidang Kanwil:
+              </span>
+              {[
+                { id: 'all', label: 'Semua Bidang' },
+                ...bidangList.map((b) => ({ id: b.id, label: b.name })),
+                { id: 'unassigned', label: 'Belum Pilih Bidang' },
+              ].map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => setFilterBidang(b.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                    filterBidang === b.id
+                      ? 'bg-accent text-white'
+                      : 'bg-background text-text/70 hover:text-heading'
+                  }`}
+                >
+                  {b.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
         {/* Kegiatan List */}
         <div className="space-y-3">
-          {kegiatan.map((k) => {
+          {filteredKegiatan.length === 0 ? (
+            <div className="bg-surface rounded-xl shadow-sm p-8 text-center text-sm text-text/60">
+              Belum ada kegiatan pada filter yang dipilih.
+            </div>
+          ) : (
+            filteredKegiatan.map((k) => {
             const thumbPaths = parseRawImageList(k.image_url, k.gallery).slice(0, MAX_GALLERY_IMAGES)
+            const bidangName = k.unit_id === 'kanwil-sulbar' ? getBidangName(k.bidang_id) : null
             return (
               <div
                 key={k.id}
@@ -577,10 +688,20 @@ function AdminKegiatanContent() {
                     </div>
                   )}
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
+                    <div className="flex flex-wrap items-center gap-2 mb-1">
                       <span className="px-2 py-0.5 rounded-full bg-accent/10 text-accent text-xs font-bold uppercase">
                         {getUnitName(k.unit_id)}
                       </span>
+                      {k.unit_id === 'kanwil-sulbar' &&
+                        (bidangName ? (
+                          <span className="px-2 py-0.5 rounded-full bg-primary-dark/10 text-primary-dark text-xs font-bold">
+                            {bidangName}
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">
+                            Belum Pilih Bidang
+                          </span>
+                        ))}
                       <span className="text-xs text-text/50">{k.type}</span>
                       {thumbPaths.length > 0 && (
                         <span className="text-xs text-text/50">· {thumbPaths.length} foto</span>
@@ -625,7 +746,8 @@ function AdminKegiatanContent() {
                 )}
               </div>
             )
-          })}
+          })
+          )}
         </div>
 
         {/* Modal */}
@@ -659,7 +781,14 @@ function AdminKegiatanContent() {
                     </label>
                     <select
                       value={formData.unit_id}
-                      onChange={(e) => setFormData({ ...formData, unit_id: e.target.value })}
+                      onChange={(e) => {
+                        const nextUnit = e.target.value
+                        setFormData({
+                          ...formData,
+                          unit_id: nextUnit,
+                          bidang_id: nextUnit === 'kanwil-sulbar' ? formData.bidang_id : '',
+                        })
+                      }}
                       className="w-full px-4 py-2.5 bg-background rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary-dark/30"
                     >
                       {access.role !== 'superadmin' ? (
@@ -685,6 +814,29 @@ function AdminKegiatanContent() {
                       )}
                     </select>
                   </div>
+
+                  {formData.unit_id === 'kanwil-sulbar' && (
+                    <div>
+                      <label className="block text-sm font-semibold text-heading mb-1.5">
+                        Bidang Kanwil Sulbar
+                      </label>
+                      <select
+                        value={formData.bidang_id}
+                        onChange={(e) => setFormData({ ...formData, bidang_id: e.target.value })}
+                        className="w-full px-4 py-2.5 bg-background rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary-dark/30"
+                      >
+                        <option value="">— Umum / Lintas Bidang Kanwil —</option>
+                        {bidangList.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.name}
+                          </option>
+                        ))}
+                      </select>
+                      <p className="text-[11px] text-text/50 mt-1">
+                        Pilih bidang agar kegiatan muncul di halaman masing-masing bidang Kanwil Sulbar.
+                      </p>
+                    </div>
+                  )}
 
                   <div>
                     <label className="block text-sm font-semibold text-heading mb-1.5">

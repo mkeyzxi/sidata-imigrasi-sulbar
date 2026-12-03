@@ -165,7 +165,9 @@ export async function POST(req: Request) {
   const type = body.type ? String(body.type).trim() : 'Intel-WAS'
   const rawImageUrl = body.image_url ? String(body.image_url).trim() : null
   const published = body.published !== undefined ? Boolean(body.published) : true
-  const bidangId = body.bidang_id ? String(body.bidang_id).trim() : null
+  const rawBidangId = body.bidang_id ? String(body.bidang_id).trim() : null
+  // Hanya kegiatan unit kanwil-sulbar yang memiliki bidang_id
+  const bidangId = unitId === 'kanwil-sulbar' ? rawBidangId : null
 
   if (Array.isArray(body.gallery) && body.gallery.length > MAX_GALLERY_IMAGES) {
     return NextResponse.json(
@@ -319,12 +321,19 @@ export async function PATCH(req: Request) {
   }
 
   if (body.published !== undefined) updates.published = Boolean(body.published)
-  if (body.bidang_id !== undefined)
-    updates.bidang_id = body.bidang_id ? String(body.bidang_id).trim() : null
-
   // Hanya superadmin yang boleh memindahkan kegiatan ke unit lain
+  const targetUnitId =
+    body.unit_id !== undefined && gate.profile.role === 'superadmin'
+      ? String(body.unit_id).trim()
+      : existing.unit_id
   if (body.unit_id !== undefined && gate.profile.role === 'superadmin') {
-    updates.unit_id = String(body.unit_id).trim()
+    updates.unit_id = targetUnitId
+  }
+
+  if (targetUnitId !== 'kanwil-sulbar') {
+    updates.bidang_id = null
+  } else if (body.bidang_id !== undefined) {
+    updates.bidang_id = body.bidang_id ? String(body.bidang_id).trim() : null
   }
 
   const {data, error} = await gate.service

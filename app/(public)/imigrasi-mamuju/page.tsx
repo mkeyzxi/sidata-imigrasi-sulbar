@@ -17,11 +17,14 @@ import { getMamujuData, getKegiatanList, type MamujuData } from '@/lib/supabase/
 import { formatNumber, formatCurrency } from '@/lib/utils/format'
 import ActivityCard from '@/components/activities/ActivityCard'
 import { Metadata } from 'next'
+import { createPageMetadata } from '@/lib/seo'
 
-export const metadata: Metadata = {
-  title: 'Imigrasi Mamuju',
-  description: 'Pusat pelayanan keimigrasian terpadu meliputi penerbitan dokumen perjalanan, pengelolaan izin tinggal orang asing, serta operasi intelijen dan penegakan hukum di wilayah Mamuju.',
-}
+export const metadata: Metadata = createPageMetadata({
+  title: 'Kantor Imigrasi Kelas II Non TPI Mamuju',
+  description:
+    'Pusat pelayanan keimigrasian terpadu meliputi penerbitan dokumen perjalanan, pengelolaan izin tinggal orang asing, serta operasi intelijen dan penegakan hukum di wilayah Mamuju.',
+  path: '/imigrasi-mamuju',
+})
 
 export default async function ImigasiMamujuPage() {
   const data: MamujuData = await getMamujuData(2026)

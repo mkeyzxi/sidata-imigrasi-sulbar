@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { ArrowLeft, Search, SearchX, Filter, CalendarDays, Loader2, Building2 } from 'lucide-react'
 import ActivityCard from '@/components/activities/ActivityCard'
 import {daftarKegiatanStatis} from '@/lib/data/kegiatan'
+import {kanwilBidang} from '@/lib/data/kanwil'
 
 const UNIT_FILTERS = [
   { id: 'all', label: 'Semua Unit' },
@@ -24,27 +25,51 @@ type ActivityItem = {
   gallery?: string[]
   unit: string
   unit_id: string
+  bidang?: string
+  bidang_id?: string
 }
 
-export default function KegiatanClient() {
+type BidangFilterOption = {
+  id: string
+  name: string
+}
+
+export default function KegiatanClient({
+  initialKegiatan,
+  bidangOptions,
+}: {
+  initialKegiatan?: ActivityItem[]
+  bidangOptions?: BidangFilterOption[]
+}) {
   // Kegiatan statis bawaan (koordinasi BKN 17 November 2026)
   // langsung muncul tanpa menunggu database
-  const defaultKegiatan: ActivityItem[] = daftarKegiatanStatis.map((b) => ({
-    id: b.id,
-    title: b.title,
-    date: b.date,
-    location: b.location,
-    type: b.type,
-    description: b.description,
-    image: b.image,
-    gallery: b.gallery,
-    unit: b.unit,
-    unit_id: b.unit_id,
-  }))
+  const defaultKegiatan: ActivityItem[] =
+    initialKegiatan && initialKegiatan.length > 0
+      ? initialKegiatan
+      : daftarKegiatanStatis.map((b) => ({
+          id: b.id,
+          title: b.title,
+          date: b.date,
+          location: b.location,
+          type: b.type,
+          description: b.description,
+          image: b.image,
+          gallery: b.gallery,
+          unit: b.unit,
+          unit_id: b.unit_id,
+          bidang: b.bidang,
+          bidang_id: b.bidang_id,
+        }))
+
+  const bidangFilters: BidangFilterOption[] =
+    bidangOptions && bidangOptions.length > 0
+      ? bidangOptions
+      : kanwilBidang.map((b) => ({ id: b.id, name: b.name }))
 
   const [allKegiatan, setAllKegiatan] = useState<ActivityItem[]>(defaultKegiatan)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(!(initialKegiatan && initialKegiatan.length > 0))
   const [filterUnit, setFilterUnit] = useState<string>('all')
+  const [filterBidang, setFilterBidang] = useState<string>('all')
   const [searchQuery, setSearchQuery] = useState<string>('')
 
   // Muat kegiatan tambahan dari Supabase melalui API (menggabungkan
@@ -68,13 +93,20 @@ export default function KegiatanClient() {
     fetchKegiatan()
   }, [])
 
+  const showBidangFilter = filterUnit === 'all' || filterUnit === 'Kanwil Sulbar'
+
   const filteredKegiatan = allKegiatan.filter((kegiatan) => {
     const matchUnit = filterUnit === 'all' || kegiatan.unit === filterUnit
+    const matchBidang =
+      !showBidangFilter ||
+      filterBidang === 'all' ||
+      (kegiatan.unit_id === 'kanwil-sulbar' && kegiatan.bidang_id === filterBidang)
     const matchSearch =
       searchQuery === '' ||
       kegiatan.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (kegiatan.description || '').toLowerCase().includes(searchQuery.toLowerCase())
-    return matchUnit && matchSearch
+      (kegiatan.description || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (kegiatan.bidang || '').toLowerCase().includes(searchQuery.toLowerCase())
+    return matchUnit && matchBidang && matchSearch
   })
 
   return (
@@ -117,7 +149,12 @@ export default function KegiatanClient() {
               {UNIT_FILTERS.map((unit) => (
                 <button
                   key={unit.id}
-                  onClick={() => setFilterUnit(unit.id)}
+                  onClick={() => {
+                    setFilterUnit(unit.id)
+                    if (unit.id !== 'all' && unit.id !== 'Kanwil Sulbar') {
+                      setFilterBidang('all')
+                    }
+                  }}
                   className={`shrink-0 px-4 py-2 rounded-full text-sm font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
                     filterUnit === unit.id
                       ? 'bg-primary-dark text-white shadow-sm'
@@ -129,6 +166,40 @@ export default function KegiatanClient() {
               ))}
             </div>
           </div>
+
+          {/* Filter Bidang Kanwil (tampil saat Semua Unit atau Kanwil Sulbar aktif) */}
+          {showBidangFilter && (
+            <div className="flex items-center gap-2.5 overflow-x-auto hide-scrollbar pt-2 border-t border-border/40">
+              <span className="text-xs font-bold uppercase tracking-wider text-text/50 shrink-0">
+                Bidang Kanwil:
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setFilterBidang('all')}
+                  className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap ${
+                    filterBidang === 'all'
+                      ? 'bg-accent text-white shadow-xs'
+                      : 'bg-background text-text/70 hover:bg-muted/50 hover:text-heading'
+                  }`}
+                >
+                  Semua Bidang
+                </button>
+                {bidangFilters.map((b) => (
+                  <button
+                    key={b.id}
+                    onClick={() => setFilterBidang(b.id)}
+                    className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap ${
+                      filterBidang === b.id
+                        ? 'bg-accent text-white shadow-xs'
+                        : 'bg-background text-text/70 hover:bg-muted/50 hover:text-heading'
+                    }`}
+                  >
+                    {b.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Search Input */}
           <div className="relative">
@@ -187,6 +258,7 @@ export default function KegiatanClient() {
               onClick={() => {
                 setSearchQuery('')
                 setFilterUnit('all')
+                setFilterBidang('all')
               }}
               className="mt-6 px-6 py-3 bg-primary-dark text-white font-bold text-sm uppercase tracking-wider rounded-xl shadow-sm hover:bg-primary transition-all"
             >
