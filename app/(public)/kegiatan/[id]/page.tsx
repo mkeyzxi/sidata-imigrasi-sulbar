@@ -1,12 +1,48 @@
+import {Metadata} from 'next'
 import Link from 'next/link'
 import Image from 'next/image'
 import {notFound} from 'next/navigation'
 import {ArrowLeft, CalendarDays, MapPin, Building2, Tag, ChevronRight, Share2} from 'lucide-react'
 import {getKegiatanDetail} from '@/lib/supabase/data-service'
+import {createPageMetadata, SITE_NAME, SITE_URL} from '@/lib/seo'
 import {formatDate} from '@/lib/utils/format'
 import SliderGaleri from '@/components/kegiatan/SliderGaleri'
 
 export const dynamic = 'force-dynamic'
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{id: string}>
+}): Promise<Metadata> {
+  const {id} = await params
+  const kegiatan = await getKegiatanDetail(id)
+
+  if (!kegiatan) {
+    return createPageMetadata({
+      title: 'Kegiatan Tidak Ditemukan',
+      description: 'Dokumentasi kegiatan keimigrasian tidak ditemukan.',
+      path: `/kegiatan/${id}`,
+      noIndex: true,
+    })
+  }
+
+  const desc = (kegiatan.description || '').trim()
+  const summary =
+    desc.length > 160
+      ? `${desc.slice(0, 157).trimEnd()}...`
+      : desc || `${kegiatan.title} — ${kegiatan.unit} (${kegiatan.location || 'Sulawesi Barat'}).`
+
+  return createPageMetadata({
+    title: kegiatan.title,
+    description: summary,
+    path: `/kegiatan/${id}`,
+    type: 'article',
+    images: kegiatan.image
+      ? [{url: kegiatan.image, alt: kegiatan.title}]
+      : undefined,
+  })
+}
 
 export default async function ActivityDetailPage({params}: {params: Promise<{id: string}>}) {
   const {id} = await params
@@ -32,8 +68,38 @@ export default async function ActivityDetailPage({params}: {params: Promise<{id:
       : gallery.map((_, idx) => `Dokumentasi ${idx + 1}`)
     : undefined
 
+  const articleJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: kegiatan.title,
+    description: kegiatan.description || kegiatan.title,
+    datePublished: kegiatan.date,
+    image: kegiatan.image
+      ? kegiatan.image.startsWith('http')
+        ? kegiatan.image
+        : `${SITE_URL}${kegiatan.image.startsWith('/') ? '' : '/'}${kegiatan.image}`
+      : `${SITE_URL}/og-image.png`,
+    author: {
+      '@type': 'GovernmentOrganization',
+      name: kegiatan.unit || SITE_NAME,
+    },
+    publisher: {
+      '@type': 'GovernmentOrganization',
+      name: 'Kantor Wilayah Direktorat Jenderal Imigrasi Sulawesi Barat',
+      logo: {
+        '@type': 'ImageObject',
+        url: `${SITE_URL}/icon.png`,
+      },
+    },
+    mainEntityOfPage: `${SITE_URL}/kegiatan/${id}`,
+  }
+
   return (
     <main className="min-h-screen bg-background text-text pb-28 selection:bg-accent selection:text-white">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd) }}
+      />
       {/* Breadcrumbs & Navigation */}
       <nav className="max-w-5xl mx-auto px-6 pt-8 mb-8">
         <Link

@@ -2,11 +2,14 @@ import Link from 'next/link'
 import Image from 'next/image'
 import {ArrowRight} from 'lucide-react'
 import { Metadata } from 'next'
+import { createPageMetadata, DEFAULT_DESCRIPTION, DEFAULT_TITLE } from '@/lib/seo'
 
-export const metadata: Metadata = {
-  title: 'Beranda | SI Data Imigrasi Sulbar',
-  description: 'Portal data keimigrasian terpadu seluruh unit kerja di wilayah Sulawesi Barat. Akses informasi resmi, transparan, dan terintegrasi.',
-}
+export const metadata: Metadata = createPageMetadata({
+  title: DEFAULT_TITLE,
+  absoluteTitle: true,
+  description: DEFAULT_DESCRIPTION,
+  path: '/',
+})
 
 const units = [
   {

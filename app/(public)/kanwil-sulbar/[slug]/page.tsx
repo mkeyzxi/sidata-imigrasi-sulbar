@@ -1,12 +1,38 @@
+import { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, ChevronRight, Activity, PieChart, CalendarDays, FolderOpen, Coins } from 'lucide-react'
 import { getBidangDetail } from '@/lib/supabase/data-service'
+import { createPageMetadata } from '@/lib/seo'
 import { formatCurrency } from '@/lib/utils/format'
 import ActivityCard from '@/components/activities/ActivityCard'
 
 interface PageProps {
   params: Promise<{ slug: string }>
+}
+
+export const dynamic = 'force-dynamic'
+
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { slug } = await params
+  const detail = await getBidangDetail(slug)
+
+  if (!detail || !detail.bidang) {
+    return createPageMetadata({
+      title: 'Bidang Tidak Ditemukan',
+      description: 'Informasi bidang tidak ditemukan di Kanwil Imigrasi Sulawesi Barat.',
+      path: `/kanwil-sulbar/${slug}`,
+      noIndex: true,
+    })
+  }
+
+  return createPageMetadata({
+    title: `${detail.bidang.name} — Kanwil Sulbar`,
+    description:
+      detail.bidang.description ||
+      `Data kegiatan dan serapan anggaran ${detail.bidang.name} di Kantor Wilayah Direktorat Jenderal Imigrasi Sulawesi Barat.`,
+    path: `/kanwil-sulbar/${detail.bidang.slug || slug}`,
+  })
 }
 
 export default async function BidangDetailPage({ params }: PageProps) {
@@ -99,24 +125,39 @@ export default async function BidangDetailPage({ params }: PageProps) {
       </section>
 
       {/* Kegiatan Section */}
-      {kegiatanBidang.length > 0 && (
-        <section className="max-w-7xl mx-auto px-6 mb-20">
-          <div className="mb-8">
+      <section className="max-w-7xl mx-auto px-6 mb-20">
+        <div className="mb-8 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
             <div className="inline-flex items-center gap-2 text-sm font-bold uppercase tracking-widest text-accent mb-2">
               <FolderOpen className="w-3.5 h-3.5" />
               Dokumentasi
             </div>
             <h2 className="text-2xl sm:text-3xl font-black text-heading tracking-tight">
-              Arsip Kegiatan
+              Arsip Kegiatan {bidang.name}
             </h2>
           </div>
+          <Link
+            href="/kanwil-sulbar"
+            className="inline-flex items-center text-sm font-bold uppercase tracking-wider text-accent hover:text-primary-dark transition-colors"
+          >
+            Semua Kegiatan Kanwil
+          </Link>
+        </div>
+        {kegiatanBidang.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8">
             {kegiatanBidang.map((kegiatan) => (
               <ActivityCard key={kegiatan.id} {...kegiatan} />
             ))}
           </div>
-        </section>
-      )}
+        ) : (
+          <div className="bg-surface rounded-2xl p-10 text-center shadow-xs">
+            <p className="font-bold text-heading mb-1">Belum ada kegiatan untuk bidang ini</p>
+            <p className="text-sm text-text/60">
+              Kegiatan yang ditambahkan admin untuk {bidang.name} akan otomatis tampil di halaman ini.
+            </p>
+          </div>
+        )}
+      </section>
 
       {/* Anggaran Section - Clean Seamless Financial Table */}
       <section className="max-w-7xl mx-auto px-6 mb-20">

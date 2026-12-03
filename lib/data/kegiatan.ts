@@ -19,6 +19,8 @@ export type KegiatanStatis = {
   gallery?: string[]
   unit: string
   unit_id: string
+  bidang?: string
+  bidang_id?: string
   /** Penanda bahwa item ini berasal dari data statis (bukan Supabase) */
   source: 'statis'
 }
@@ -43,6 +45,8 @@ export const kegiatanUtama: KegiatanStatis = {
   gallery: [IMAGE_1, IMAGE_2, IMAGE_3],
   unit: 'Kanwil Sulbar',
   unit_id: 'kanwil-sulbar',
+  bidang: 'Bagian Tata Usaha dan Umum',
+  bidang_id: 'bidang-1',
   source: 'statis',
 }
 

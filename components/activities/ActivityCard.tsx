@@ -20,6 +20,7 @@ export default function ActivityCard({
   id,
   title,
   date,
+  bidang,
   location = 'Sulawesi Barat',
   description = '',
   image = 'https://images.unsplash.com/photo-1521737711867-e3b97375f902?w=600&q=80',
@@ -98,7 +99,7 @@ export default function ActivityCard({
 
       <div className="p-6 flex-1 flex flex-col justify-between">
         <div>
-          <div className="flex items-center justify-between gap-2 mb-3">
+          <div className="flex items-center justify-between gap-2 mb-2.5">
             <span className="text-xs font-semibold text-[var(--color-muted)] uppercase tracking-wide">
               {formatDate(date)}
             </span>
@@ -111,6 +112,13 @@ export default function ActivityCard({
               </div>
             )}
           </div>
+          {bidang && (
+            <div className="mb-2">
+              <span className="inline-block px-2.5 py-0.5 rounded-full bg-accent/10 text-accent text-[11px] font-bold">
+                {bidang}
+              </span>
+            </div>
+          )}
           <h3 className="font-bold text-lg mb-2 text-[var(--color-heading)] line-clamp-2">{title}</h3>
           <p className="text-sm text-[var(--color-muted)] mb-3 line-clamp-2">{description}</p>
         </div>

@@ -57,6 +57,8 @@ const kegiatanStatis: KegiatanItem[] = daftarKegiatanStatis.map((b) => ({
   gallery: b.gallery,
   unit: b.unit,
   unit_id: b.unit_id,
+  bidang: b.bidang,
+  bidang_id: b.bidang_id,
   source: 'statis',
 }))
 
@@ -787,11 +789,12 @@ export async function getKanwilData() {
   try {
     const supabase = createSupabaseServerClient()
 
-    // 1. Ambil bidang
+    // 1. Ambil bidang (urutkan berdasarkan id agar konsisten: bidang-1, bidang-2, bidang-3)
     const {data: bidangList} = await supabase
       .from('bidang')
       .select('*')
       .eq('unit_id', 'kanwil-sulbar')
+      .order('id', {ascending: true})
 
     // 2. Ambil serapan anggaran
     const {data: serapanRows} = await supabase
@@ -899,32 +902,41 @@ export async function getBidangDetail(slug: string) {
         jumlah: Number(s.jumlah),
       }))
 
+      const supabaseBidangKegiatan: KegiatanItem[] = (kegiatan || []).map((k) => {
+        const kGallery = resolveActivityGallery(
+          Array.isArray((k as {gallery?: unknown}).gallery)
+            ? ((k as {gallery?: string[]}).gallery as string[])
+            : undefined,
+          k.image_url,
+        ).slice(0, 3)
+        return {
+          id: k.id,
+          title: k.title,
+          date: k.date,
+          location: k.location || '',
+          type: k.type || 'Intel-WAS',
+          description: k.description || '',
+          image:
+            kGallery[0] ||
+            resolveActivityImage(k.image_url) ||
+            'https://images.unsplash.com/photo-1521737711867-e3b97375f902?w=600&q=80',
+          gallery: kGallery.length > 1 ? kGallery : undefined,
+          unit: 'Kanwil Sulbar',
+          unit_id: 'kanwil-sulbar',
+          bidang: bidang.name,
+          bidang_id: bidang.id,
+          source: 'supabase' as const,
+        }
+      })
+
+      const staticForBidang = kegiatanStatis.filter((s) => s.bidang_id === bidang.id)
+      const combinedBidangKegiatan = [...staticForBidang, ...supabaseBidangKegiatan].sort(
+        (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
+      )
+
       return {
         bidang,
-        kegiatan: (kegiatan || []).map((k) => {
-          const kGallery = resolveActivityGallery(
-            Array.isArray((k as {gallery?: unknown}).gallery)
-              ? ((k as {gallery?: string[]}).gallery as string[])
-              : undefined,
-            k.image_url,
-          ).slice(0, 3)
-          return {
-            id: k.id,
-            title: k.title,
-            date: k.date,
-            location: k.location || '',
-            type: k.type || 'Intel-WAS',
-            description: k.description || '',
-            image:
-              kGallery[0] ||
-              resolveActivityImage(k.image_url) ||
-              'https://images.unsplash.com/photo-1521737711867-e3b97375f902?w=600&q=80',
-            gallery: kGallery.length > 1 ? kGallery : undefined,
-            unit: 'Kanwil Sulbar',
-            unit_id: 'kanwil-sulbar',
-            bidang: bidang.name,
-          }
-        }),
+        kegiatan: combinedBidangKegiatan,
         serapan:
           formattedSerapan.length > 0
             ? formattedSerapan
@@ -939,9 +951,18 @@ export async function getBidangDetail(slug: string) {
   const found = defaultKanwilBidang.find((b) => b.slug === slug)
   if (!found) return null
 
-  const kegiatan = defaultKanwilKegiatan
+  const staticForBidang = kegiatanStatis.filter((s) => s.bidang_id === found.id)
+  const defaultForBidang: KegiatanItem[] = defaultKanwilKegiatan
     .filter((k) => k.bidang === found.name)
-    .map((k) => ({...k, unit: 'Kanwil Sulbar', unit_id: 'kanwil-sulbar'}))
+    .map((k) => ({
+      ...k,
+      unit: 'Kanwil Sulbar',
+      unit_id: 'kanwil-sulbar',
+      bidang_id: found.id,
+    }))
+  const kegiatan = [...staticForBidang, ...defaultForBidang].sort(
+    (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
+  )
   const serapan = defaultKanwilSerapan[found.id as keyof typeof defaultKanwilSerapan] || []
 
   return {
