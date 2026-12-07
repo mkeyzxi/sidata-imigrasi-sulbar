@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo, Suspense, useRef } from 'react'
 import Link from 'next/link'
+import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 import {
@@ -222,6 +223,21 @@ function AdminKegiatanContent() {
     return galleryBase
       ? `${galleryBase}/storage/v1/object/public/${clean}`
       : clean
+  }
+
+  /** Pastikan prop `<Image />` aman untuk URL Supabase/Unsplash/lokal maupun URL manual lain. */
+  const resolveImageProps = (rawPath: string) => {
+    const resolved = resolveGalleryUrl(rawPath)
+    const isValid =
+      resolved.startsWith('/') ||
+      resolved.startsWith('http://') ||
+      resolved.startsWith('https://')
+    const src = isValid ? resolved : '/icon.png'
+    const canOptimize =
+      src.startsWith('/') ||
+      src.includes('supabase.co/') ||
+      src.includes('images.unsplash.com/')
+    return { src, unoptimized: !canOptimize }
   }
 
   const openModal = (k?: Kegiatan) => {
@@ -675,10 +691,12 @@ function AdminKegiatanContent() {
                 <div className="flex items-start gap-4 flex-1 min-w-0">
                   {thumbPaths.length > 0 && (
                     <div className="relative w-20 h-14 rounded-lg overflow-hidden bg-muted shrink-0">
-                      <img
-                        src={resolveGalleryUrl(thumbPaths[0])}
+                      <Image
+                        {...resolveImageProps(thumbPaths[0])}
                         alt={k.title}
-                        className="w-full h-full object-cover"
+                        fill
+                        sizes="80px"
+                        className="object-cover"
                       />
                       {thumbPaths.length > 1 && (
                         <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/75 text-white text-[9px] font-bold">
@@ -984,10 +1002,12 @@ function AdminKegiatanContent() {
                             key={`${path}-${i}`}
                             className="relative aspect-[4/3] rounded-lg overflow-hidden bg-muted group"
                           >
-                            <img
-                              src={resolveGalleryUrl(path)}
+                            <Image
+                              {...resolveImageProps(path)}
                               alt={`Galeri ${i + 1}`}
-                              className="w-full h-full object-cover"
+                              fill
+                              sizes="(max-width: 640px) 33vw, 120px"
+                              className="object-cover"
                             />
                             {i === 0 && (
                               <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-accent text-white text-[9px] font-black uppercase">

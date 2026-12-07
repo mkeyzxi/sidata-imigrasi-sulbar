@@ -7,8 +7,11 @@
 // admin (via Supabase) akan melanjutkan daftar ini.
 // ============================================================
 
+import {slugifyTitle} from '@/lib/utils/slug'
+
 export type KegiatanStatis = {
   id: string | number
+  slug?: string
   title: string
   date: string
   location?: string
@@ -31,6 +34,9 @@ const IMAGE_3 = '/kegiatan-image/kordinasi-bkn-tiga.webp'
 
 export const kegiatanUtama: KegiatanStatis = {
   id: 'statis-1',
+  slug: slugifyTitle(
+    'Koordinasi di BKN bersama Panitia Pusat, Kanwil Ditjenim, dan Kanwil Ditjenpas terkait Persiapan Uji Penyesuaian Ijazah dan Ujian Dinas',
+  ),
   title:
     'Koordinasi di BKN bersama Panitia Pusat, Kanwil Ditjenim, dan Kanwil Ditjenpas terkait Persiapan Uji Penyesuaian Ijazah dan Ujian Dinas',
   date: '2026-11-17',

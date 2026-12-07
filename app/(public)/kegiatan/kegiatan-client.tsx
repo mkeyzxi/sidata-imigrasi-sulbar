@@ -16,6 +16,7 @@ const UNIT_FILTERS = [
 
 type ActivityItem = {
   id: string | number
+  slug?: string
   title: string
   date: string
   location?: string
@@ -48,6 +49,7 @@ export default function KegiatanClient({
       ? initialKegiatan
       : daftarKegiatanStatis.map((b) => ({
           id: b.id,
+          slug: b.slug,
           title: b.title,
           date: b.date,
           location: b.location,

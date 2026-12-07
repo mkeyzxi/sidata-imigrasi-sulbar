@@ -1,3 +1,4 @@
+import {cache} from 'react'
 import {createSupabaseServerClient} from '@/lib/supabase/server'
 import {
   mamujuPassportData as defaultMamujuPassport,
@@ -27,6 +28,7 @@ import {
 } from '@/lib/data/kanwil'
 import {daftarKegiatanStatis, KegiatanStatis} from '@/lib/data/kegiatan'
 import {resolveActivityImage, resolveActivityGallery} from '@/lib/supabase/image-url'
+import {assignKegiatanSlugs} from '@/lib/utils/slug'
 
 const UNIT_NAME_MAP: Record<string, string> = {
   'kanwil-sulbar': 'Kanwil Sulbar',
@@ -35,6 +37,7 @@ const UNIT_NAME_MAP: Record<string, string> = {
 }
 
 export type KegiatanItem = Omit<KegiatanStatis, 'source'> & {
+  slug?: string
   bidang?: string
   bidang_id?: string
   /** Penanda sumber data: 'statis' (bawaan) atau 'supabase' */
@@ -48,6 +51,7 @@ export type KegiatanItem = Omit<KegiatanStatis, 'source'> & {
  */
 const kegiatanStatis: KegiatanItem[] = daftarKegiatanStatis.map((b) => ({
   id: b.id,
+  slug: b.slug,
   title: b.title,
   date: b.date,
   location: b.location,
@@ -103,208 +107,162 @@ async function hasGalleryColumn(
 }
 
 /**
+ * Mengambil seluruh daftar kegiatan publik (statis + Supabase terbit) dengan
+ * slug berbasis judul yang deterministik, di-cache per request.
+ */
+const fetchAllPublishedKegiatan = cache(
+  async (): Promise<Array<KegiatanItem & {slug: string}>> => {
+    let supabaseData: KegiatanItem[] = []
+
+    try {
+      const supabase = createSupabaseServerClient()
+      const galleryAvail = await hasGalleryColumn(supabase)
+      const selectFields = galleryAvail
+        ? 'id, title, description, date, location, type, image_url, unit_id, bidang_id, published, gallery, bidang:bidang(name)'
+        : 'id, title, description, date, location, type, image_url, unit_id, bidang_id, published, bidang:bidang(name)'
+
+      const query = supabase
+        .from('kegiatan')
+        .select(selectFields)
+        .eq('published', true)
+        .order('date', {ascending: false})
+
+      const {data, error} = await (query as unknown as {
+        then: (
+          r: (v: {data: KEGIATAN_ROW[] | null; error: {message: string} | null}) => void,
+        ) => void
+      })
+
+      if (!error && data && data.length > 0) {
+        supabaseData = data.map((item) => {
+          const gallery = resolveActivityGallery(
+            Array.isArray(item.gallery) ? (item.gallery as string[]) : undefined,
+            item.image_url,
+          ).slice(0, 3)
+
+          const displayImage =
+            gallery[0] ||
+            resolveActivityImage(item.image_url) ||
+            'https://images.unsplash.com/photo-1521737711867-e3b97375f902?w=600&q=80'
+
+          return {
+            id: item.id,
+            title: item.title,
+            date: item.date,
+            location: item.location || '',
+            type: item.type || 'Intel-WAS',
+            description: item.description || '',
+            image: displayImage,
+            gallery: gallery.length > 1 ? gallery : undefined,
+            unit: UNIT_NAME_MAP[item.unit_id] || item.unit_id,
+            unit_id: item.unit_id,
+            bidang: item.bidang?.name || undefined,
+            bidang_id: item.bidang_id || undefined,
+            source: 'supabase' as const,
+          } satisfies KegiatanItem
+        })
+      }
+    } catch (err) {
+      console.warn('[data-service] Gagal memuat kegiatan dari Supabase, menggunakan fallback:', err)
+    }
+
+    const withSlugs = assignKegiatanSlugs([...kegiatanStatis, ...supabaseData])
+    return withSlugs.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+  },
+)
+
+/**
  * Mengambil daftar berita & kegiatan publik yang terbit dari Supabase.
- * Daftar kegiatan statis (bawaan) selalu disertakan di awal; data Supabase
- * akan melanjutkan/melanjutkan daftar tersebut.
+ * Daftar kegiatan statis (bawaan) selalu disertakan; data Supabase melanjutkannya.
  */
 export async function getKegiatanList(options?: {
   unit_id?: string
   bidang_id?: string
   limit?: number
 }): Promise<KegiatanItem[]> {
-  let supabaseData: KegiatanItem[] = []
+  let combined = await fetchAllPublishedKegiatan()
 
-  try {
-    const supabase = createSupabaseServerClient()
-    // Pilih field eksplisit. Field `gallery` hanya dimasukkan bila
-    // kolomnya sudah ada (migration 012) agar tidak error di DB lama.
-    const galleryAvail = await hasGalleryColumn(supabase)
-    const selectFields = galleryAvail
-      ? 'id, title, description, date, location, type, image_url, unit_id, bidang_id, published, gallery, bidang:bidang(name)'
-      : 'id, title, description, date, location, type, image_url, unit_id, bidang_id, published, bidang:bidang(name)'
-
-    let query = supabase
-      .from('kegiatan')
-      .select(selectFields)
-      .eq('published', true)
-      .order('date', {ascending: false})
-
-    if (options?.unit_id && options.unit_id !== 'all') {
-      query = query.eq('unit_id', options.unit_id)
-    }
-    if (options?.bidang_id) {
-      query = query.eq('bidang_id', options.bidang_id)
-    }
-    if (options?.limit) {
-      query = query.limit(options.limit)
-    }
-
-    const {data, error} = await (query as unknown as {
-      then: (
-        r: (v: {data: KEGIATAN_ROW[] | null; error: {message: string} | null}) => void,
-      ) => void
-    })
-
-    if (!error && data && data.length > 0) {
-      supabaseData = data.map((item) => {
-        // Bangun galeri dari kolom `gallery` maupun JSON array di `image_url` (maks 3 gambar)
-        const gallery = resolveActivityGallery(
-          Array.isArray(item.gallery) ? (item.gallery as string[]) : undefined,
-          item.image_url,
-        ).slice(0, 3)
-
-        const displayImage =
-          gallery[0] ||
-          resolveActivityImage(item.image_url) ||
-          'https://images.unsplash.com/photo-1521737711867-e3b97375f902?w=600&q=80'
-
-        return {
-          id: item.id,
-          title: item.title,
-          date: item.date,
-          location: item.location || '',
-          type: item.type || 'Intel-WAS',
-          description: item.description || '',
-          image: displayImage,
-          gallery: gallery.length > 1 ? gallery : undefined,
-          unit: UNIT_NAME_MAP[item.unit_id] || item.unit_id,
-          unit_id: item.unit_id,
-          bidang: item.bidang?.name || undefined,
-          bidang_id: item.bidang_id || undefined,
-          source: 'supabase' as const,
-        } satisfies KegiatanItem
-      })
-    }
-  } catch (err) {
-    console.warn('[data-service] Gagal memuat kegiatan dari Supabase, menggunakan fallback:', err)
-  }
-
-  // Gabungan: statis (bawaan) + Supabase. Jika ada filter unit, terapkan
-  // juga ke data statis agar konsisten.
-  let combined: KegiatanItem[]
   if (options?.unit_id && options.unit_id !== 'all') {
-    combined = [...kegiatanStatis, ...supabaseData].filter((k) => k.unit_id === options.unit_id)
-  } else {
-    combined = [...kegiatanStatis, ...supabaseData]
+    combined = combined.filter((k) => k.unit_id === options.unit_id)
   }
 
   if (options?.bidang_id) {
     combined = combined.filter((k) => k.bidang_id === options.bidang_id)
   }
 
-  return combined.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+  if (options?.limit && options.limit > 0) {
+    combined = combined.slice(0, options.limit)
+  }
+
+  return combined
 }
 
 /**
- * Mengambil detail satu berita/kegiatan berdasarkan ID dari Supabase
+ * Mengambil detail satu berita/kegiatan berdasarkan slug judul (atau ID lama untuk redirect 308)
  */
-export async function getKegiatanDetail(id: number | string) {
-  const supabase = createSupabaseServerClient()
-  let item: KEGIATAN_ROW | null = null
+export const getKegiatanDetail = cache(async (slugOrId: number | string) => {
+  const param = decodeURIComponent(String(slugOrId))
+  const allPublished = await fetchAllPublishedKegiatan()
 
-  // 1. Coba cari di data statis bawaan (berita koordinasi BKN dkk)
-  const foundStatis = kegiatanStatis.find((k) => String(k.id) === String(id))
-  if (foundStatis) {
+  const foundPublished =
+    allPublished.find((k) => k.slug === param) ||
+    allPublished.find((k) => String(k.id) === param)
+
+  if (foundPublished) {
     return {
-      ...foundStatis,
-      image: resolveActivityImage(foundStatis.image),
+      ...foundPublished,
+      image: resolveActivityImage(foundPublished.image),
       gallery:
-        foundStatis.gallery && foundStatis.gallery.length > 1
-          ? resolveActivityGallery(foundStatis.gallery)
+        foundPublished.gallery && foundPublished.gallery.length > 1
+          ? resolveActivityGallery(foundPublished.gallery)
           : undefined,
       published: true,
     }
   }
 
-  // 2. Coba dari Supabase (hanya jika terbit)
-  const galleryAvail = await hasGalleryColumn(supabase)
-  const selectFields = galleryAvail
-    ? 'id, title, description, date, location, type, image_url, unit_id, bidang_id, published, gallery, bidang:bidang(name)'
-    : 'id, title, description, date, location, type, image_url, unit_id, bidang_id, published, bidang:bidang(name)'
-  const {data, error} = await (
-    supabase
-      .from('kegiatan')
-      .select(selectFields)
-      .eq('id', Number(id))
-      .eq('published', true)
-      .single() as unknown as {
-      data: KEGIATAN_ROW | null
-      error: {message: string} | null
-    }
-  )
-
-  if (!error && data) {
-    item = data
-  }
-
   // Fallback ke data default legacy (lib/data/*) bila tidak ada di DB
-  if (!item) {
-    const allDefault = [
-      ...defaultKanwilKegiatan.map((k) => ({
-        ...k,
-        unit: 'Kanwil Sulbar',
-        unit_id: 'kanwil-sulbar',
-      })),
-      ...defaultMamujuKegiatan.map((k) => ({
-        ...k,
-        unit: 'Imigrasi Mamuju',
-        unit_id: 'imigrasi-mamuju',
-      })),
-      ...defaultPolmanKegiatan.map((k) => ({
-        ...k,
-        unit: 'Imigrasi Polman',
-        unit_id: 'imigrasi-polman',
-      })),
-    ]
-    const found = allDefault.find((k: Record<string, unknown>) => String(k.id) === String(id)) as
-      | (KegiatanItem & Record<string, unknown>)
-      | undefined
-    if (!found) return null
-    return {
-      id: found.id,
-      title: found.title,
-      date: found.date,
-      location: found.location || '',
-      type: found.type || 'Intel-WAS',
-      description: found.description || '',
-      image: resolveActivityImage(
-        found.image || 'https://images.unsplash.com/photo-1521737711867-e3b97375f902?w=600&q=80',
-      ),
-      unit: found.unit,
-      unit_id: found.unit_id,
-      bidang: found.bidang || undefined,
-      bidang_id: found.bidang_id || undefined,
-      published: true,
-    }
-  }
+  const allDefault = assignKegiatanSlugs([
+    ...defaultKanwilKegiatan.map((k) => ({
+      ...k,
+      unit: 'Kanwil Sulbar',
+      unit_id: 'kanwil-sulbar',
+    })),
+    ...defaultMamujuKegiatan.map((k) => ({
+      ...k,
+      unit: 'Imigrasi Mamuju',
+      unit_id: 'imigrasi-mamuju',
+    })),
+    ...defaultPolmanKegiatan.map((k) => ({
+      ...k,
+      unit: 'Imigrasi Polman',
+      unit_id: 'imigrasi-polman',
+    })),
+  ])
 
-  const gallery = resolveActivityGallery(
-    Array.isArray(item.gallery) ? (item.gallery as string[]) : undefined,
-    item.image_url,
-  ).slice(0, 3)
+  const found =
+    allDefault.find((k) => k.slug === param) ||
+    allDefault.find((k) => String(k.id) === param)
 
-  const displayImage =
-    gallery[0] ||
-    resolveActivityImage(item.image_url) ||
-    'https://images.unsplash.com/photo-1521737711867-e3b97375f902?w=600&q=80'
+  if (!found) return null
 
   return {
-    id: item.id,
-    title: item.title,
-    date: item.date,
-    location: item.location || '',
-    type: item.type || 'Intel-WAS',
-    description: item.description || '',
-    image: displayImage,
-    gallery: gallery.length > 1 ? gallery : undefined,
-    unit: UNIT_NAME_MAP[item.unit_id] || item.unit_id,
-    unit_id: item.unit_id,
-    bidang: item.bidang?.name || undefined,
-    bidang_id: item.bidang_id || undefined,
+    id: found.id,
+    slug: found.slug,
+    title: found.title,
+    date: found.date,
+    location: found.location || '',
+    type: (found as {type?: string}).type || 'Intel-WAS',
+    description: found.description || '',
+    image: resolveActivityImage(
+      found.image || 'https://images.unsplash.com/photo-1521737711867-e3b97375f902?w=600&q=80',
+    ),
+    unit: found.unit,
+    unit_id: found.unit_id,
+    bidang: (found as {bidang?: string}).bidang || undefined,
+    bidang_id: (found as {bidang_id?: string}).bidang_id || undefined,
     published: true,
-    source: 'supabase' as const,
   }
-}
+})
 
 /**
  * Mengambil data agregat regional Sulbar dari Supabase
@@ -867,20 +825,15 @@ export async function getBidangDetail(slug: string) {
     const {data: bidang} = await supabase.from('bidang').select('*').eq('slug', slug).single()
 
     if (bidang) {
-      // Ambil kegiatan untuk bidang ini
-      const {data: kegiatan} = await supabase
-        .from('kegiatan')
-        .select('*')
-        .eq('bidang_id', bidang.id)
-        .eq('published', true)
-        .order('date', {ascending: false})
-
-      // Ambil serapan anggaran untuk bidang ini
-      const {data: serapan} = await supabase
-        .from('serapan_anggaran')
-        .select('*')
-        .eq('bidang_id', bidang.id)
-        .order('bulan', {ascending: true})
+      // Ambil serapan anggaran & daftar kegiatan (dengan slug global yang konsisten) secara paralel
+      const [{data: serapan}, combinedBidangKegiatan] = await Promise.all([
+        supabase
+          .from('serapan_anggaran')
+          .select('*')
+          .eq('bidang_id', bidang.id)
+          .order('bulan', {ascending: true}),
+        getKegiatanList({unit_id: 'kanwil-sulbar', bidang_id: bidang.id}),
+      ])
 
       const monthNames = [
         'Januari',
@@ -901,38 +854,6 @@ export async function getBidangDetail(slug: string) {
         bulan: monthNames[s.bulan - 1] || `Bulan ${s.bulan}`,
         jumlah: Number(s.jumlah),
       }))
-
-      const supabaseBidangKegiatan: KegiatanItem[] = (kegiatan || []).map((k) => {
-        const kGallery = resolveActivityGallery(
-          Array.isArray((k as {gallery?: unknown}).gallery)
-            ? ((k as {gallery?: string[]}).gallery as string[])
-            : undefined,
-          k.image_url,
-        ).slice(0, 3)
-        return {
-          id: k.id,
-          title: k.title,
-          date: k.date,
-          location: k.location || '',
-          type: k.type || 'Intel-WAS',
-          description: k.description || '',
-          image:
-            kGallery[0] ||
-            resolveActivityImage(k.image_url) ||
-            'https://images.unsplash.com/photo-1521737711867-e3b97375f902?w=600&q=80',
-          gallery: kGallery.length > 1 ? kGallery : undefined,
-          unit: 'Kanwil Sulbar',
-          unit_id: 'kanwil-sulbar',
-          bidang: bidang.name,
-          bidang_id: bidang.id,
-          source: 'supabase' as const,
-        }
-      })
-
-      const staticForBidang = kegiatanStatis.filter((s) => s.bidang_id === bidang.id)
-      const combinedBidangKegiatan = [...staticForBidang, ...supabaseBidangKegiatan].sort(
-        (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
-      )
 
       return {
         bidang,
@@ -960,7 +881,7 @@ export async function getBidangDetail(slug: string) {
       unit_id: 'kanwil-sulbar',
       bidang_id: found.id,
     }))
-  const kegiatan = [...staticForBidang, ...defaultForBidang].sort(
+  const kegiatan = assignKegiatanSlugs([...staticForBidang, ...defaultForBidang]).sort(
     (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
   )
   const serapan = defaultKanwilSerapan[found.id as keyof typeof defaultKanwilSerapan] || []

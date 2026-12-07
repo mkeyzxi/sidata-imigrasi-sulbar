@@ -17,8 +17,10 @@ export const metadata: Metadata = createPageMetadata({
 })
 
 export default async function KanwilSulbarPage() {
-  const kanwilData = await getKanwilData()
-  const kanwilKegiatan = await getKegiatanList({ unit_id: 'kanwil-sulbar' })
+  const [kanwilData, kanwilKegiatan] = await Promise.all([
+    getKanwilData(),
+    getKegiatanList({ unit_id: 'kanwil-sulbar' }),
+  ])
   const kanwilBidang = kanwilData.bidang
   const kanwilSerapanBidang = kanwilData.serapanByBidang
 

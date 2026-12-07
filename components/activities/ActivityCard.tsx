@@ -6,6 +6,7 @@ import {Building2} from 'lucide-react'
 
 interface ActivityCardProps {
   id?: string | number
+  slug?: string
   title: string
   date: string
   bidang?: string
@@ -18,6 +19,7 @@ interface ActivityCardProps {
 
 export default function ActivityCard({
   id,
+  slug,
   title,
   date,
   bidang,
@@ -143,9 +145,10 @@ export default function ActivityCard({
     </div>
   )
 
-  if (id) {
+  const hrefSlug = slug || (id !== undefined ? String(id) : '')
+  if (hrefSlug) {
     return (
-      <Link href={`/kegiatan/${id}`} className="block h-full">
+      <Link href={`/kegiatan/${encodeURIComponent(hrefSlug)}`} className="block h-full">
         {Card}
       </Link>
     )
