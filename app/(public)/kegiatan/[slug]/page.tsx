@@ -1,7 +1,7 @@
 import {Metadata} from 'next'
 import Link from 'next/link'
 import Image from 'next/image'
-import {notFound} from 'next/navigation'
+import {notFound, permanentRedirect} from 'next/navigation'
 import {ArrowLeft, CalendarDays, MapPin, Building2, Tag, ChevronRight, Share2} from 'lucide-react'
 import {getKegiatanDetail} from '@/lib/supabase/data-service'
 import {createPageMetadata, SITE_NAME, SITE_URL} from '@/lib/seo'
@@ -13,20 +13,21 @@ export const dynamic = 'force-dynamic'
 export async function generateMetadata({
   params,
 }: {
-  params: Promise<{id: string}>
+  params: Promise<{slug: string}>
 }): Promise<Metadata> {
-  const {id} = await params
-  const kegiatan = await getKegiatanDetail(id)
+  const {slug} = await params
+  const kegiatan = await getKegiatanDetail(slug)
 
   if (!kegiatan) {
     return createPageMetadata({
       title: 'Kegiatan Tidak Ditemukan',
       description: 'Dokumentasi kegiatan keimigrasian tidak ditemukan.',
-      path: `/kegiatan/${id}`,
+      path: `/kegiatan/${slug}`,
       noIndex: true,
     })
   }
 
+  const canonicalSlug = kegiatan.slug || slug
   const desc = (kegiatan.description || '').trim()
   const summary =
     desc.length > 160
@@ -36,7 +37,7 @@ export async function generateMetadata({
   return createPageMetadata({
     title: kegiatan.title,
     description: summary,
-    path: `/kegiatan/${id}`,
+    path: `/kegiatan/${canonicalSlug}`,
     type: 'article',
     images: kegiatan.image
       ? [{url: kegiatan.image, alt: kegiatan.title}]
@@ -44,14 +45,25 @@ export async function generateMetadata({
   })
 }
 
-export default async function ActivityDetailPage({params}: {params: Promise<{id: string}>}) {
-  const {id} = await params
-  const kegiatan = await getKegiatanDetail(id)
+export default async function ActivityDetailPage({
+  params,
+}: {
+  params: Promise<{slug: string}>
+}) {
+  const {slug} = await params
+  const decodedSlug = decodeURIComponent(slug)
+  const kegiatan = await getKegiatanDetail(decodedSlug)
 
   if (!kegiatan) {
     notFound()
   }
 
+  // Redirect permanen (308) bila diakses memakai ID lama (mis. /kegiatan/27 atau /kegiatan/statis-1)
+  if (kegiatan.slug && kegiatan.slug !== decodedSlug) {
+    permanentRedirect(`/kegiatan/${encodeURIComponent(kegiatan.slug)}`)
+  }
+
+  const canonicalSlug = kegiatan.slug || decodedSlug
   const gallery =
     (kegiatan as {gallery?: string[]}).gallery &&
     (kegiatan as {gallery?: string[]}).gallery!.length > 1
@@ -91,7 +103,7 @@ export default async function ActivityDetailPage({params}: {params: Promise<{id:
         url: `${SITE_URL}/icon.png`,
       },
     },
-    mainEntityOfPage: `${SITE_URL}/kegiatan/${id}`,
+    mainEntityOfPage: `${SITE_URL}/kegiatan/${canonicalSlug}`,
   }
 
   return (
@@ -109,18 +121,6 @@ export default async function ActivityDetailPage({params}: {params: Promise<{id:
           <ArrowLeft className="w-4 h-4 mr-2 transition-transform duration-300 group-hover:-translate-x-1" />
           Kembali ke Direktori
         </Link>
-
-        {/* <div className="flex items-center gap-2 text-xs font-bold tracking-widest uppercase text-text/40 overflow-x-auto whitespace-nowrap hide-scrollbar">
-          <Link href="/" className="hover:text-primary-dark transition-colors">
-            Beranda
-          </Link>
-          <ChevronRight className="w-3 h-3" />
-          <Link href="/kegiatan" className="hover:text-primary-dark transition-colors">
-            Kegiatan
-          </Link>
-          <ChevronRight className="w-3 h-3" />
-          <span className="text-primary-dark truncate">{kegiatan.title}</span>
-        </div> */}
       </nav>
 
       <article className="max-w-5xl mx-auto px-6">
@@ -270,3 +270,4 @@ export default async function ActivityDetailPage({params}: {params: Promise<{id:
     </main>
   )
 }
+
