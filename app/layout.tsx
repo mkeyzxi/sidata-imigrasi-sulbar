@@ -90,6 +90,11 @@ export const metadata: Metadata = {
     description: DEFAULT_DESCRIPTION,
     images: ['/icon.png', '/og-image.png'],
   },
+
+  // ---- Google Search Console verification ----
+  verification: {
+    google: '_eMtffMwiTmfRCP4-KtSuAreuEhmd6Y-gLvWvtWhAWU',
+  },
 }
 
 export default function RootLayout({
