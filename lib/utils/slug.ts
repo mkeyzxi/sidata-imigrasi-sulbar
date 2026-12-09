@@ -27,9 +27,9 @@ export function slugifyTitle(text: string, maxLength = 90): string {
  * (atau sufiks `-2`, `-3`, ... jika masih sama dalam satu unit) tanpa menaruh ID di URL normal.
  */
 export function assignKegiatanSlugs<
-  T extends { id: string | number; title: string; unit_id?: string; slug?: string | null },
->(items: T[]): Array<T & { slug: string }> {
-  const indexed = items.map((item, idx) => ({ item, idx }))
+  T extends {id: string | number; title: string; unit_id?: string; slug?: string | null},
+>(items: T[]): Array<T & {slug: string}> {
+  const indexed = items.map((item, idx) => ({item, idx}))
 
   // Urutkan deterministik agar slug tidak berubah saat urutan tanggal berubah
   indexed.sort((a, b) => {
@@ -44,9 +44,9 @@ export function assignKegiatanSlugs<
   })
 
   const used = new Set<string>()
-  const assigned = new Array<T & { slug: string }>(items.length)
+  const assigned = new Array<T & {slug: string}>(items.length)
 
-  for (const { item, idx } of indexed) {
+  for (const {item, idx} of indexed) {
     const base = item.slug?.trim() ? slugifyTitle(item.slug) : slugifyTitle(item.title)
     let candidate = base
 
@@ -74,4 +74,3 @@ export function assignKegiatanSlugs<
 
   return assigned
 }
-
