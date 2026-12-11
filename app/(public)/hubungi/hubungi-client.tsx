@@ -19,8 +19,9 @@ const contactInfo = [
   {
     icon: Building2,
     title: 'Kantor Wilayah Direktorat Jenderal Imigrasi Sulawesi Barat',
+    subtitle: 'Kementerian Imigrasi dan Pemasyarakatan Republik Indonesia',
     items: [
-      'Jl. KH. Ahmad Dahlan No. 1, Mamuju, Sulawesi Barat',
+      'Jl. H. Abdul Malik Pattana Endeng, Komp. Perkantoran Gubernur, Rangas, Mamuju, Sulawesi Barat',
       '(0241) 767112',
       'kanwil.sulbar@imigrasi.go.id',
     ],
@@ -117,9 +118,16 @@ export default function HubungiClient() {
                   <div className="w-10 h-10 rounded-xl bg-accent/10 flex items-center justify-center text-accent mb-4">
                     <unit.icon className="w-5 h-5" />
                   </div>
-                  <h3 className="font-bold text-heading mb-3 text-base leading-snug">
+                  <h3 className="font-bold text-heading mb-1 text-base leading-snug">
                     {unit.title}
                   </h3>
+                  {'subtitle' in unit && unit.subtitle ? (
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-accent mb-3">
+                      {unit.subtitle}
+                    </p>
+                  ) : (
+                    <div className="mb-3" />
+                  )}
                   <ul className="space-y-2.5 text-sm text-text/70 leading-relaxed">
                     {unit.items.map((item, i) => (
                       <li key={i} className="flex items-start gap-2.5">

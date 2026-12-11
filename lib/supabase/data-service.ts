@@ -25,6 +25,14 @@ import {
   kanwilBidang as defaultKanwilBidang,
   kanwilKegiatan as defaultKanwilKegiatan,
   kanwilSerapanBidang as defaultKanwilSerapan,
+  defaultKanwilAnggaranByBidang,
+  defaultKanwilAnggaranTotal,
+  defaultKanwilRoList,
+  defaultKanwilJenisBelanja,
+  type KanwilBidangAnggaran,
+  type KanwilAnggaranSummary,
+  type KanwilRoItem,
+  type KanwilJenisBelanjaItem,
 } from '@/lib/data/kanwil'
 import {daftarKegiatanStatis, KegiatanStatis} from '@/lib/data/kegiatan'
 import {resolveActivityImage, resolveActivityGallery} from '@/lib/supabase/image-url'
@@ -740,32 +748,185 @@ export async function getPolmanData(year: number = 2026): Promise<PolmanData> {
   } as PolmanData
 }
 
+type StatistikAnggaranRow = {
+  sub_kategori: string | null
+  nilai: number
+  detail: Record<string, unknown> | null
+}
+
+function parseBidangAnggaranRow(
+  bidangId: string,
+  row: StatistikAnggaranRow,
+): KanwilBidangAnggaran {
+  const d = (row.detail && typeof row.detail === 'object' ? row.detail : {}) as Record<
+    string,
+    unknown
+  >
+  const pagu = Number(d.pagu ?? 0)
+  const realisasi = Number(d.realisasi ?? row.nilai ?? 0)
+  const sisa = d.sisa !== undefined ? Number(d.sisa) : Math.max(pagu - realisasi, 0)
+  const persentaseRealisasi =
+    d.persentase_realisasi !== undefined
+      ? Number(d.persentase_realisasi)
+      : pagu > 0
+        ? Math.round((realisasi / pagu) * 10000) / 100
+        : 0
+  const persentaseSisa =
+    d.persentase_sisa !== undefined
+      ? Number(d.persentase_sisa)
+      : pagu > 0
+        ? Math.round((sisa / pagu) * 10000) / 100
+        : 0
+
+  return {
+    bidangId,
+    kode: String(d.kode || bidangId.toUpperCase()),
+    pagu,
+    realisasi,
+    persentaseRealisasi,
+    sisa,
+    persentaseSisa,
+    alokasiAnggaran: Number(d.alokasi_anggaran ?? 0),
+  }
+}
+
+function parseKanwilAnggaranRows(rows: StatistikAnggaranRow[] | null | undefined): {
+  anggaranByBidang: Record<string, KanwilBidangAnggaran>
+  anggaranTotal: KanwilAnggaranSummary
+} {
+  if (!rows || rows.length === 0) {
+    return {
+      anggaranByBidang: defaultKanwilAnggaranByBidang,
+      anggaranTotal: defaultKanwilAnggaranTotal,
+    }
+  }
+
+  const anggaranByBidang: Record<string, KanwilBidangAnggaran> = {}
+  let paguRow: StatistikAnggaranRow | undefined
+  let realisasiRow: StatistikAnggaranRow | undefined
+  let sisaRow: StatistikAnggaranRow | undefined
+
+  for (const r of rows) {
+    const sub = r.sub_kategori || ''
+    if (sub === 'pagu') paguRow = r
+    else if (sub === 'realisasi') realisasiRow = r
+    else if (sub === 'sisa') sisaRow = r
+    else if (sub) {
+      anggaranByBidang[sub] = parseBidangAnggaranRow(sub, r)
+    }
+  }
+
+  const bidangValues = Object.values(anggaranByBidang)
+  const sumPagu = bidangValues.reduce((sum, b) => sum + b.pagu, 0)
+  const sumRealisasi = bidangValues.reduce((sum, b) => sum + b.realisasi, 0)
+  const sumSisa = bidangValues.reduce((sum, b) => sum + b.sisa, 0)
+
+  const pagu = paguRow ? Number(paguRow.nilai) : sumPagu
+  const realisasi = realisasiRow ? Number(realisasiRow.nilai) : sumRealisasi
+  const sisa = sisaRow ? Number(sisaRow.nilai) : sumSisa
+
+  const persentaseRealisasi =
+    realisasiRow?.detail && typeof realisasiRow.detail === 'object' && 'persentase' in realisasiRow.detail
+      ? Number(realisasiRow.detail.persentase)
+      : pagu > 0
+        ? Math.round((realisasi / pagu) * 10000) / 100
+        : 0
+  const persentaseSisa =
+    sisaRow?.detail && typeof sisaRow.detail === 'object' && 'persentase' in sisaRow.detail
+      ? Number(sisaRow.detail.persentase)
+      : pagu > 0
+        ? Math.round((sisa / pagu) * 10000) / 100
+        : 0
+
+  return {
+    anggaranByBidang:
+      Object.keys(anggaranByBidang).length > 0 ? anggaranByBidang : defaultKanwilAnggaranByBidang,
+    anggaranTotal:
+      pagu > 0 || realisasi > 0
+        ? {pagu, realisasi, persentaseRealisasi, sisa, persentaseSisa}
+        : defaultKanwilAnggaranTotal,
+  }
+}
+
 /**
- * Mengambil struktur bidang dan serapan anggaran Kanwil Sulbar dari Supabase
+ * Mengambil struktur bidang, anggaran, dan serapan Kanwil Sulbar dari Supabase
  */
 export async function getKanwilData() {
   try {
     const supabase = createSupabaseServerClient()
 
-    // 1. Ambil bidang (urutkan berdasarkan id agar konsisten: bidang-1, bidang-2, bidang-3)
-    const {data: bidangList} = await supabase
-      .from('bidang')
-      .select('*')
-      .eq('unit_id', 'kanwil-sulbar')
-      .order('id', {ascending: true})
+    const [
+      {data: bidangList},
+      {data: serapanRows},
+      {count: kegiatanCount},
+      {data: statRows},
+    ] = await Promise.all([
+      supabase
+        .from('bidang')
+        .select('*')
+        .eq('unit_id', 'kanwil-sulbar')
+        .order('id', {ascending: true}),
+      supabase
+        .from('serapan_anggaran')
+        .select('*')
+        .eq('tahun', 2026)
+        .order('bulan', {ascending: true}),
+      supabase
+        .from('kegiatan')
+        .select('*', {count: 'exact', head: true})
+        .eq('unit_id', 'kanwil-sulbar')
+        .eq('published', true),
+      supabase
+        .from('statistik_pendaftaran')
+        .select('kategori, sub_kategori, label, nilai, detail')
+        .eq('unit_id', 'kanwil-sulbar')
+        .in('kategori', ['anggaran', 'anggaran_ro', 'jenis_belanja'])
+        .eq('tahun', 2026)
+        .order('id', {ascending: true}),
+    ])
 
-    // 2. Ambil serapan anggaran
-    const {data: serapanRows} = await supabase
-      .from('serapan_anggaran')
-      .select('*')
-      .eq('tahun', 2026)
+    const allStats = (statRows || []) as Array<
+      StatistikAnggaranRow & {kategori: string; label: string | null}
+    >
+    const anggaranRows = allStats.filter((r) => r.kategori === 'anggaran')
+    const roRows = allStats.filter((r) => r.kategori === 'anggaran_ro')
+    const jbRows = allStats.filter((r) => r.kategori === 'jenis_belanja')
 
-    // 3. Ambil jumlah kegiatan
-    const {count: kegiatanCount} = await supabase
-      .from('kegiatan')
-      .select('*', {count: 'exact', head: true})
-      .eq('unit_id', 'kanwil-sulbar')
-      .eq('published', true)
+    const {anggaranByBidang, anggaranTotal} = parseKanwilAnggaranRows(anggaranRows)
+
+    const roList: KanwilRoItem[] =
+      roRows.length > 0
+        ? roRows.map((r) => {
+            const d = (r.detail || {}) as Record<string, unknown>
+            return {
+              kode: String(d.kode || r.sub_kategori || ''),
+              bidang_id: String(d.bidang_id || ''),
+              nama: String(d.nama || r.label || ''),
+              target: Number(d.target ?? 0),
+              satuan: String(d.satuan || ''),
+              output_realisasi: Number(d.output_realisasi ?? 0),
+              pagu: Number(d.pagu ?? 0),
+              realisasi: Number(d.realisasi ?? r.nilai ?? 0),
+              sisa: Number(d.sisa ?? 0),
+              persentase: Number(d.persentase ?? 0),
+            }
+          })
+        : defaultKanwilRoList
+
+    const jenisBelanja: KanwilJenisBelanjaItem[] =
+      jbRows.length > 0
+        ? jbRows.map((r) => {
+            const d = (r.detail || {}) as Record<string, unknown>
+            return {
+              sub_kategori: r.sub_kategori || '',
+              label: r.label || r.sub_kategori || '',
+              pagu: Number(d.pagu ?? 0),
+              realisasi: Number(d.realisasi ?? r.nilai ?? 0),
+              sisa: Number(d.sisa ?? 0),
+              persentase: Number(d.persentase ?? 0),
+            }
+          })
+        : defaultKanwilJenisBelanja
 
     if (bidangList && bidangList.length > 0) {
       // Map serapan per bidang
@@ -801,6 +962,10 @@ export async function getKanwilData() {
         bidang: bidangList,
         serapanByBidang:
           Object.keys(serapanByBidang).length > 0 ? serapanByBidang : defaultKanwilSerapan,
+        anggaranByBidang,
+        anggaranTotal,
+        roList,
+        jenisBelanja,
         totalKegiatan: kegiatanCount ?? defaultKanwilKegiatan.length,
       }
     }
@@ -811,6 +976,10 @@ export async function getKanwilData() {
   return {
     bidang: defaultKanwilBidang,
     serapanByBidang: defaultKanwilSerapan,
+    anggaranByBidang: defaultKanwilAnggaranByBidang,
+    anggaranTotal: defaultKanwilAnggaranTotal,
+    roList: defaultKanwilRoList,
+    jenisBelanja: defaultKanwilJenisBelanja,
     totalKegiatan: defaultKanwilKegiatan.length,
   }
 }
@@ -825,15 +994,31 @@ export async function getBidangDetail(slug: string) {
     const {data: bidang} = await supabase.from('bidang').select('*').eq('slug', slug).single()
 
     if (bidang) {
-      // Ambil serapan anggaran & daftar kegiatan (dengan slug global yang konsisten) secara paralel
-      const [{data: serapan}, combinedBidangKegiatan] = await Promise.all([
-        supabase
-          .from('serapan_anggaran')
-          .select('*')
-          .eq('bidang_id', bidang.id)
-          .order('bulan', {ascending: true}),
-        getKegiatanList({unit_id: 'kanwil-sulbar', bidang_id: bidang.id}),
-      ])
+      // Ambil serapan anggaran, anggaran bidang, RO bidang, & daftar kegiatan secara paralel
+      const [{data: serapan}, {data: anggaranRow}, {data: roRows}, combinedBidangKegiatan] =
+        await Promise.all([
+          supabase
+            .from('serapan_anggaran')
+            .select('*')
+            .eq('bidang_id', bidang.id)
+            .order('bulan', {ascending: true}),
+          supabase
+            .from('statistik_pendaftaran')
+            .select('sub_kategori, nilai, detail')
+            .eq('unit_id', 'kanwil-sulbar')
+            .eq('kategori', 'anggaran')
+            .eq('sub_kategori', bidang.id)
+            .eq('tahun', 2026)
+            .maybeSingle(),
+          supabase
+            .from('statistik_pendaftaran')
+            .select('sub_kategori, label, nilai, detail')
+            .eq('unit_id', 'kanwil-sulbar')
+            .eq('kategori', 'anggaran_ro')
+            .eq('tahun', 2026)
+            .order('id', {ascending: true}),
+          getKegiatanList({unit_id: 'kanwil-sulbar', bidang_id: bidang.id}),
+        ])
 
       const monthNames = [
         'Januari',
@@ -855,9 +1040,38 @@ export async function getBidangDetail(slug: string) {
         jumlah: Number(s.jumlah),
       }))
 
+      const anggaran = anggaranRow
+        ? parseBidangAnggaranRow(bidang.id, anggaranRow as StatistikAnggaranRow)
+        : defaultKanwilAnggaranByBidang[bidang.id] || null
+
+      const parsedRoList: KanwilRoItem[] = (roRows || [])
+        .map((r) => {
+          const d = (r.detail || {}) as Record<string, unknown>
+          return {
+            kode: String(d.kode || r.sub_kategori || ''),
+            bidang_id: String(d.bidang_id || ''),
+            nama: String(d.nama || r.label || ''),
+            target: Number(d.target ?? 0),
+            satuan: String(d.satuan || ''),
+            output_realisasi: Number(d.output_realisasi ?? 0),
+            pagu: Number(d.pagu ?? 0),
+            realisasi: Number(d.realisasi ?? r.nilai ?? 0),
+            sisa: Number(d.sisa ?? 0),
+            persentase: Number(d.persentase ?? 0),
+          }
+        })
+        .filter((item) => item.bidang_id === bidang.id)
+
+      const roList =
+        parsedRoList.length > 0
+          ? parsedRoList
+          : defaultKanwilRoList.filter((item) => item.bidang_id === bidang.id)
+
       return {
         bidang,
         kegiatan: combinedBidangKegiatan,
+        anggaran,
+        roList,
         serapan:
           formattedSerapan.length > 0
             ? formattedSerapan
@@ -889,6 +1103,8 @@ export async function getBidangDetail(slug: string) {
   return {
     bidang: found,
     kegiatan,
+    anggaran: defaultKanwilAnggaranByBidang[found.id] || null,
+    roList: defaultKanwilRoList.filter((item) => item.bidang_id === found.id),
     serapan,
   }
 }
