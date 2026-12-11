@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo, Suspense, useRef } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 import {
   ArrowLeft,
@@ -83,12 +83,14 @@ type BidangOption = {
 
 function AdminKegiatanContent() {
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const initialUnitParam = searchParams.get('unit')
   const [kegiatan, setKegiatan] = useState<Kegiatan[]>([])
   const [units, setUnits] = useState<Unit[]>([])
   const [bidangList, setBidangList] = useState<BidangOption[]>(
     fallbackKanwilBidang.map((b) => ({ id: b.id, name: b.name, slug: b.slug })),
   )
-  const [filterUnit, setFilterUnit] = useState<string>('all')
+  const [filterUnit, setFilterUnit] = useState<string>(initialUnitParam || 'all')
   const [filterBidang, setFilterBidang] = useState<string>('all')
   const [user, setUser] = useState<Profile | null>(null)
   const [loading, setLoading] = useState(true)
@@ -165,6 +167,9 @@ function AdminKegiatanContent() {
       }
 
       const localAccess = effectiveAccess(resolved)
+      if (!initialUnitParam && localAccess.role !== 'superadmin' && localAccess.unit_slug) {
+        setFilterUnit(localAccess.unit_slug)
+      }
 
       // Ambil daftar kegiatan via API admin (semua unit agar seluruh data
       // yang akan tampil di halaman /kegiatan dapat dikelola & dipantau)
@@ -198,7 +203,7 @@ function AdminKegiatanContent() {
       setLoading(false)
     }
     loadData()
-  }, [supabase, router])
+  }, [supabase, router, initialUnitParam])
 
   // Peran efektif: email resmi jadi sumber kebenaran bila role di DB belum terset
   const access = useMemo(() => effectiveAccess(user), [user])
