@@ -44,3 +44,4 @@ mcp.json
 
 *.md
 !README.md
+.xlsx

@@ -1,11 +1,12 @@
 import { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, ChevronRight, Activity, PieChart, CalendarDays, FolderOpen, Coins } from 'lucide-react'
+import { ArrowLeft, Activity, PieChart, FolderOpen, Coins } from 'lucide-react'
 import { getBidangDetail } from '@/lib/supabase/data-service'
 import { createPageMetadata } from '@/lib/seo'
 import { formatCurrency } from '@/lib/utils/format'
 import ActivityCard from '@/components/activities/ActivityCard'
+import KanwilRoTable from '@/components/kanwil/KanwilRoTable'
 
 interface PageProps {
   params: Promise<{ slug: string }>
@@ -43,8 +44,19 @@ export default async function BidangDetailPage({ params }: PageProps) {
     notFound()
   }
 
-  const { bidang, kegiatan: kegiatanBidang, serapan: serapanData } = detail
+  const { bidang, kegiatan: kegiatanBidang, anggaran, roList, serapan: serapanData } = detail
   const totalSerapan = serapanData.reduce((sum, item) => sum + item.jumlah, 0)
+  const hasCombinedTw1 =
+    serapanData.some((s) => s.bulan === 'Januari' && s.jumlah === 0) &&
+    serapanData.some((s) => s.bulan === 'Februari' && s.jumlah === 0) &&
+    serapanData.some((s) => s.bulan === 'Maret' && s.jumlah > 0)
+  const visibleSerapan = hasCombinedTw1
+    ? serapanData
+        .filter((s) => !(s.bulan === 'Januari' && s.jumlah === 0) && !(s.bulan === 'Februari' && s.jumlah === 0))
+        .map((s) => (s.bulan === 'Maret' ? { ...s, bulan: 'TW I (Jan–Mar)' } : s))
+    : serapanData
+  const formatPercent = (val: number) =>
+    `${val.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`
 
   return (
     <main className="min-h-screen bg-background text-text pb-28 selection:bg-accent selection:text-white">
@@ -103,23 +115,55 @@ export default async function BidangDetailPage({ params }: PageProps) {
           </div>
 
           <div className="bg-surface p-7 rounded-2xl shadow-sm hover:shadow-md transition-shadow">
-            <div className="flex items-center gap-2 text-text/50 mb-3">
-              <PieChart className="w-4 h-4 text-accent" />
-              <span className="text-sm font-bold uppercase tracking-widest">Serapan Anggaran</span>
+            <div className="flex items-center justify-between gap-2 text-text/50 mb-3">
+              <div className="flex items-center gap-2">
+                <PieChart className="w-4 h-4 text-accent" />
+                <span className="text-sm font-bold uppercase tracking-widest">Realisasi Anggaran</span>
+              </div>
+              {anggaran && (
+                <span className="px-2.5 py-0.5 rounded-full bg-accent/10 text-accent text-xs font-black">
+                  {formatPercent(anggaran.persentaseRealisasi)}
+                </span>
+              )}
             </div>
             <div className="text-3xl font-black text-primary-dark tracking-tight">
-              {formatCurrency(totalSerapan)}
+              {formatCurrency(anggaran ? anggaran.realisasi : totalSerapan)}
             </div>
+            {anggaran && (
+              <p className="text-xs font-semibold text-text/60 mt-2">
+                Pagu: {formatCurrency(anggaran.pagu)}
+              </p>
+            )}
           </div>
 
           <div className="bg-surface p-7 rounded-2xl shadow-sm hover:shadow-md transition-shadow">
-            <div className="flex items-center gap-2 text-text/50 mb-3">
-              <CalendarDays className="w-4 h-4 text-accent" />
-              <span className="text-sm font-bold uppercase tracking-widest">Periode Data</span>
+            <div className="flex items-center justify-between gap-2 text-text/50 mb-3">
+              <div className="flex items-center gap-2">
+                <Coins className="w-4 h-4 text-accent" />
+                <span className="text-sm font-bold uppercase tracking-widest">
+                  {anggaran ? 'Sisa Anggaran' : 'Periode Data'}
+                </span>
+              </div>
+              {anggaran && (
+                <span className="px-2.5 py-0.5 rounded-full bg-primary-dark/10 text-primary-dark text-xs font-black">
+                  {formatPercent(anggaran.persentaseSisa)}
+                </span>
+              )}
             </div>
-            <div className="text-xl font-bold text-heading">
-              Januari - September <br className="hidden md:block" /> 2026
-            </div>
+            {anggaran ? (
+              <>
+                <div className="text-3xl font-black text-heading tracking-tight">
+                  {formatCurrency(anggaran.sisa)}
+                </div>
+                <p className="text-xs font-semibold text-text/60 mt-2">
+                  Alokasi Anggaran Kanwil: {formatPercent(anggaran.alokasiAnggaran)}
+                </p>
+              </>
+            ) : (
+              <div className="text-xl font-bold text-heading">
+                Januari - September <br className="hidden md:block" /> 2026
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -159,6 +203,27 @@ export default async function BidangDetailPage({ params }: PageProps) {
         )}
       </section>
 
+      {/* Rincian Output (RO) Bidang */}
+      {roList.length > 0 && (
+        <section className="max-w-7xl mx-auto px-6 mb-20">
+          <div className="mb-8">
+            <div className="inline-flex items-center gap-2 text-sm font-bold uppercase tracking-widest text-accent mb-2">
+              <PieChart className="w-3.5 h-3.5" />
+              Matriks Output TA 2026
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-black text-heading tracking-tight">
+              Rincian Output (RO) {bidang.name}
+            </h2>
+            <p className="text-text/70 mt-2 text-base sm:text-lg">
+              Daftar rincian kegiatan/layanan beserta pagu dan realisasi anggaran berdasarkan FA 2026.
+            </p>
+          </div>
+          <div className="bg-surface rounded-2xl shadow-sm p-6 md:p-8">
+            <KanwilRoTable roList={roList} />
+          </div>
+        </section>
+      )}
+
       {/* Anggaran Section - Clean Seamless Financial Table */}
       <section className="max-w-7xl mx-auto px-6 mb-20">
         <div className="mb-8">
@@ -167,10 +232,10 @@ export default async function BidangDetailPage({ params }: PageProps) {
             Pengelolaan Keuangan
           </div>
           <h2 className="text-2xl sm:text-3xl font-black text-heading tracking-tight">
-            Laporan Serapan Anggaran
+            Laporan Serapan Anggaran Bulanan
           </h2>
           <p className="text-text/70 mt-2 text-base sm:text-lg">
-            Detail realisasi keuangan bulanan tahun 2026.
+            Detail realisasi keuangan Triwulan I hingga Desember 2026.
           </p>
         </div>
 
@@ -179,14 +244,14 @@ export default async function BidangDetailPage({ params }: PageProps) {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="text-sm font-bold uppercase tracking-wider text-text/50">
-                  <th className="pb-4 px-4 w-1/3">Bulan</th>
+                  <th className="pb-4 px-4 w-1/3">Periode / Bulan</th>
                   <th className="pb-4 px-4 text-right w-1/3">Realisasi (Rp)</th>
                   <th className="pb-4 px-4 w-1/3">Proporsi</th>
                 </tr>
               </thead>
               <tbody className="text-base">
-                {serapanData.map((item, index) => {
-                  const maxValue = Math.max(...serapanData.map((d) => d.jumlah))
+                {visibleSerapan.map((item, index) => {
+                  const maxValue = Math.max(...visibleSerapan.map((d) => d.jumlah))
                   const percentage = maxValue > 0 ? (item.jumlah / maxValue) * 100 : 0
 
                   return (
